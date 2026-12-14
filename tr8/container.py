@@ -20,7 +20,7 @@ from .lzss import compress, decompress
 
 TRAILER_OFF = 0x400000
 BLOCK_LIMITS = {0x000000: 0x004000, 0x004000: 0x008000, 0x008000: 0x030000, 0x030000: 0x280000, 0x280000: 0x400000}
-APP_B_FLASH_END = 0x3E0000          # the saved-settings area starts here; app_b must end below it
+APP_B_FLASH_END = 0x3E0000          # the saved-settings area starts here; app_b must end below it and in the update range
 
 # Roland's official TR-8 system program v1.61 (tr8_sys_v161/TR8_UPD.BIN)
 STOCK_SHA256 = '0245d365edea047306c86fd3aaafc5a660e6bdaf56c06e687508aaa647231401'
@@ -62,6 +62,17 @@ def check_stock(d, force=False):
     raise SystemExit(msg + '\nDownload v1.61 from Roland. (--force skips this check, at your own risk.)')
 
 
+def check_patched(d):
+    """Accept a v1.61 file that another tool has patched.  chip1 and chip2 check the code they rely on."""
+    if len(d) != TRAILER_OFF + 16 or not d[0:9] == d[0x4000:0x4009] == b'ESC91.000' or len(applications(d)) != 2:
+        raise SystemExit('not a TR-8 update file')
+    first, last, bsz, total = trailer(d)
+    if (first, bsz, total) != (0x30, 0x1000, TRAILER_OFF) or not 0x280 < last <= 0x3DF:
+        raise SystemExit('unexpected trailer in the update file')
+    if not verify(d):
+        raise SystemExit('damaged update file')
+
+
 def unpack_apps(d):
     """Return the two decompressed application images (app_a, app_b)."""
     apps = applications(d)
@@ -84,13 +95,14 @@ def rebuild(d, app_a=None, app_b=None):
             continue
         comp = compress(bytes(data))
         cap = BLOCK_LIMITS[b['base']] - b['base'] - b['hdrsize']
-        if b['base'] == 0x280000:
-            cap = APP_B_FLASH_END - b['base'] - b['hdrsize']
+        if b['base'] == 0x280000:                # blocks above the update range may hold the data of other patches
+            _, last, bsz, _ = trailer(bytes(d))
+            cap = min(APP_B_FLASH_END, (last + 1) * bsz) - b['base'] - b['hdrsize']
         if len(comp) > cap:
             raise SystemExit('%s does not fit: %d bytes compressed, %d available. Use fewer or shorter samples.'
                              % (label, len(comp), cap))
         start = b['base'] + b['hdrsize']
-        end = b['base'] + (BLOCK_LIMITS[b['base']] - b['base'])
+        end = start + cap
         d[start:start + len(comp)] = comp
         d[start + len(comp):end] = b'\xff' * (end - start - len(comp))
         struct.pack_into('<I', d, b['base'] + 0x30, len(comp))

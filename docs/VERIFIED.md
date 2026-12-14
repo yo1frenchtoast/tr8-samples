@@ -13,9 +13,12 @@ this check), **[open]** built but not reported back from the unit yet.
 | CH and OH sharing one list (pad N plays the same sample on both) | [unit] |
 | Saved tone numbers above the stock count are replaced by tone 1 at kit load, on voices without samples; the `rescue` build | [emu] for chip 2, [open] for chip 1 (HC) and on the unit |
 | HC: the selector also runs at kit load | [emu] for the wrapper, [open] on the unit |
+| The wave servers send the right words for every voice: stock waves as before, new and replaced tones as in the WAV files | [emu] (`tests/test_wave_server.py` runs the firmware's own code) |
+| The compact chip 1 layout (other addresses than 0.1.0) | [emu], [open] on the unit |
+| `--on-top` of the tr8-re mods | [emu] (`tests/test_tr8re.py`: 12 builds, and tr8-re's own tests on each), [open] on the unit |
 | Tone numbers above 12 | not allowed (not tried) |
 
-Not tried: other firmware versions, a TR-8 without the 7X7, combining with other patches.
+Not tried: other firmware versions, a TR-8 without the 7X7.
 
 Known hazards seen on the test unit: see "Safety" in the main README (saved settings that contain tone numbers the stock
 firmware cannot start with).

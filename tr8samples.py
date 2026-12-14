@@ -28,6 +28,8 @@ def main(argv=None):
     b.add_argument('-s', '--samples', default=os.path.join(HERE, 'SAMPLES'), help='folder with BD/ SD/ ... sub folders')
     b.add_argument('-o', '--out', default='TR8_UPD_samples.BIN')
     b.add_argument('--force', action='store_true', help='accept a file that is not the official v1.61 (not recommended)')
+    b.add_argument('--on-top', action='store_true',
+                   help='the input is a v1.61 file that another tool has patched: keep its changes (experimental)')
     b.add_argument('--no-selftest', action='store_true', help='skip the emulator check of the generated code')
     ls = sub.add_parser('list', help='show what each SAMPLES folder will do')
     ls.add_argument('-s', '--samples', default=os.path.join(HERE, 'SAMPLES'))
@@ -48,7 +50,7 @@ def main(argv=None):
     with open(a.stock, 'rb') as f:
         stock = f.read()
     if a.cmd == 'build':
-        out = build.build_firmware(stock, a.samples, a.force, not a.no_selftest)
+        out = build.build_firmware(stock, a.samples, a.force, not a.no_selftest, on_top=a.on_top)
     elif a.cmd == 'rescue':
         out = build.build_rescue(stock)
     elif a.mode == 'wipe':

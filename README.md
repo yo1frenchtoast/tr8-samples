@@ -78,14 +78,17 @@ Limits per instrument (stock tones / clip length / most samples, new and replaci
 
 | Voice | Stock tones | Clip length | Most samples |
 |---|---|---|---|
-| BD | 8 (the 8th is a 7X7 model) | 0.74 s | 3 |
-| SD | 8 (7 and 8 are 7X7 models) | 0.74 s | 2 |
+| BD | 8 (the 8th is a 7X7 model) | 0.74 s | chip 1 memory |
+| SD | 8 (7 and 8 are 7X7 models) | 0.74 s | chip 1 memory |
 | LT, MT, HT | 9 | 0.37 s | memory |
 | RS | 5 | 0.09 s | memory |
 | CH + OH (shared) | 5 | 0.74 s | memory |
 | CC | 6 | 0.74 s | memory |
 | RC | 8 | 0.74 s | memory |
-| HC | 7 | 0.37 s | 4 |
+| HC | 7 | 0.37 s | chip 1 memory |
+
+"Chip 1 memory" is 752 KB for BD, SD and HC together. A BD or SD sample takes 64 KB and an HC sample 32 KB. A voice that
+has samples also takes a fixed part: 64 KB for BD, 192 KB for SD, 32 KB for HC. Example: 3 BD, 2 SD and 4 HC samples fit.
 
 "Memory" means flash: the second processor's program has about 1.4 MB. The build tells you if everything does
 not fit; use fewer or shorter files. Samples are 8-bit quality (that is the TR-8's wave format).
@@ -127,8 +130,11 @@ The clip length is what the voice's player reads; longer files are cut.
 
 * Roland system program **v1.61** only. Tested on a TR-8 with the 7X7 expansion installed.
 * It changes the same two program images as the patches of
-  [tr8-re](https://github.com/yo1frenchtoast/tr8-re) (motion, per-instrument length, bar chain), and cannot be
-  combined with them.
+  [tr8-re](https://github.com/yo1frenchtoast/tr8-re) (motion, per-instrument length, bar chain).
+* **Experimental, emulation only:** to have both, patch Roland's file with tr8-re first, then add the samples with
+  `python3 tr8samples.py build PATCHED.BIN --on-top`. The samples go above the other patches in memory, and the flash blocks
+  that the other tool keeps for its own data are not written. There is less chip 1 memory left: two samples each on BD, SD and
+  HC fit above all tr8-re mods. The build stops if another patch changed code that the samples need. Put the samples on last.
 
 ## What was verified on a real TR-8
 
@@ -140,6 +146,8 @@ See [docs/VERIFIED.md](docs/VERIFIED.md). The design is described in [docs/HOW_I
 pip install -r requirements-dev.txt
 python3 -m unittest discover tests                        # no Roland file needed
 TR8_STOCK=tr8_sys_v161/TR8_UPD.BIN python3 -m unittest discover tests   # builds firmware, runs the emulator checks
+# also with a checkout of tr8-re: each of its mods with samples on top, and its own tests on the result (about 7 minutes)
+TR8_STOCK=... TR8_RE=../tr8-re python3 -m unittest discover tests
 ```
 
 ## License

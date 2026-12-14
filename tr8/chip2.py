@@ -16,6 +16,7 @@ hook therefore also covers the voices that have no samples: a tone number above 
 Memory: hook 0x60110000, selectors 0x60110100.., clips from 0x60111000, the RTOS pool start moves above the clips.
 Never write to the fast-code copy of the program (ITCM): that froze the unit; cells live in the voice state struct.
 """
+import hashlib
 import struct
 
 from . import audio, thumb
@@ -28,6 +29,7 @@ CLIPS = 0x60111000
 STRUCT = 0x6006A50C
 PUSH = 0x10                        # the kit-load hook pushes 4 registers
 STOCK_SIZE = 0x10662C
+STOCK_SHA256 = '39fb3f0ced350f223e72047ec15d42eac5b92e2da7acbd35027473a826045871'
 
 # kind 'n2': 2-byte `ldr rt,[pc,..]` -> `ldr rt,[r0,#off]`; 'w4': `ldr.w ip,[pc,..]` -> `ldr.w ip,[r0,#off]`;
 # 'wlr': `ldr.w lr,[pc,..]` (CH+OH) -> `ldr.w lr,[r0,#off]` and the limit movw ip,#0x203E raised
@@ -172,6 +174,11 @@ def selftest(ins, codes, chook, plain=()):
     print('  chip 2 self-test: OK (selectors + kit-load hook)')
 
 
+def check_base(app_b):
+    if len(app_b) != STOCK_SIZE or hashlib.sha256(app_b).hexdigest() != STOCK_SHA256:
+        raise SystemExit('chip 2: the program is not the stock one; another patch changed it')
+
+
 def build(app_a, app_b, cfg, log=print, run_selftest=True):
     """cfg: {voice: VoiceSamples}.  Returns (app_a, app_b); tone counts live in app_a, the voices in app_b."""
     ins, nxt, grp = [], CLIPS, None
@@ -194,7 +201,7 @@ def build(app_a, app_b, cfg, log=print, run_selftest=True):
             nxt += nclip * i['slot']
         ins.append(i)
     plain = [t for t in INSTR if t['n'] not in cfg]
-    assert len(app_b) == STOCK_SIZE, 'not the stock app_b image'
+    check_base(app_b)
     for k, i in enumerate(ins):
         i['sel'] = HOOK + 0x100 * (k + 1)
     assert HOOK + 0x100 * (len(ins) + 1) <= CLIPS

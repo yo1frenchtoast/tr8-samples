@@ -94,11 +94,6 @@ class Scan(unittest.TestCase):
         with self.assertRaises(SystemExit):
             voices.scan(self.d)
 
-    def test_too_many(self):
-        self.put('SD', '10_a.wav', '11_b.wav', '12_c.wav')
-        with self.assertRaises(SystemExit):
-            voices.scan(self.d)
-
     def test_ch_oh_share(self):
         self.put('CH', '10_a.wav', '11_b.wav')
         cfg = voices.scan(self.d)
@@ -117,7 +112,7 @@ class Model(unittest.TestCase):
         vs = voices.VoiceSamples('BD')
         vs.adds = [(10, 'a'), (11, 'b')]
         vs.reps = [(2, 'c')]
-        v = dict(chip1.BD, clips=[1, 2, 3])
+        v = dict(chip1.BD, clips=[1, 2, 3], stock=99)
         self.assertEqual(chip1.model(v, vs, 0), (0, v['stock']))
         self.assertEqual(chip1.model(v, vs, 1), (3, 3))          # replaced pad 2
         self.assertEqual(chip1.model(v, vs, 7), (7, v['stock']))
@@ -125,6 +120,29 @@ class Model(unittest.TestCase):
         self.assertEqual(chip1.model(v, vs, 9), (3, 1))
         self.assertEqual(chip1.model(v, vs, 10), (3, 2))
         self.assertEqual(chip1.model(v, vs, 11), (11, None))
+
+
+class Layout(unittest.TestCase):
+    def test_compact_and_movable(self):
+        for at in (chip1.LAYOUT_AT, 0x602A3000):
+            for counts in ({'HC': 1}, {'BD': 1}, {'SD': 2}, {'BD': 2, 'SD': 2, 'HC': 2}, {'BD': 5, 'HC': 4}):
+                L = chip1.layout(counts, at)
+                areas = [(at, chip1.OFF_DATA)]
+                for v in L['voices']:
+                    self.assertEqual(len(v['clips']), counts[v['name']])
+                    areas += [(a, v['slot']) for a in [v['stock']] + v['clips']]
+                if 'SD' in counts:
+                    areas += [(L['sdb'], chip1.CS), (L['v2b'], chip1.CS)]
+                areas.sort()
+                for (a, n), (b, _) in zip(areas, areas[1:]):
+                    self.assertEqual(a + n, b)                       # no overlap and no hole
+                self.assertEqual(sum(areas[-1]), L['end'])
+
+    def test_two_of_each_fit_above_other_patches(self):
+        self.assertLessEqual(chip1.layout({'BD': 2, 'SD': 2, 'HC': 2}, 0x602A3000)['end'], chip1.IMAGE_LIMIT)
+
+    def test_the_limits_of_0_1_0_still_fit(self):
+        self.assertLessEqual(chip1.layout({'BD': 3, 'SD': 2, 'HC': 4})['end'], chip1.IMAGE_LIMIT)
 
 
 @unittest.skipUnless(STOCK and os.path.exists(STOCK), 'set TR8_STOCK to the official v1.61 TR8_UPD.BIN')
@@ -181,7 +199,32 @@ class Build(unittest.TestCase):
             write_wav(os.path.join(t, 'HC', '10_a.wav'))
             a, _ = container.unpack_apps(build.build_firmware(self.stock, t, log=lambda *_: None))
         o = 0x6002297C - chip1.B
-        self.assertEqual(a[o:o + 4], thumb.enc_bl(0x6002297C, chip1.CODE_GET))
+        self.assertEqual(a[o:o + 4], thumb.enc_bl(0x6002297C, chip1.LAYOUT_AT))
+
+    def test_another_patch_in_our_code_is_refused(self):
+        a, b = map(bytearray, container.unpack_apps(self.stock))
+        a[0x6012F7A0 - chip1.B] ^= 1
+        with self.assertRaises(SystemExit):
+            chip1.check_base(bytes(a))
+        b[100] ^= 1
+        with self.assertRaises(SystemExit):
+            chip2.check_base(bytes(b))
+
+    def test_samples_twice_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, 'BD'))
+            write_wav(os.path.join(t, 'BD', '10_a.wav'))
+            once = build.build_firmware(self.stock, t, log=lambda *_: None)
+            with self.assertRaises(SystemExit):
+                build.build_firmware(once, t, log=lambda *_: None, on_top=True)
+
+    def test_too_many_on_chip_1(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, 'BD'))
+            for pad in range(1, 13):
+                write_wav(os.path.join(t, 'BD', '%d_a.wav' % pad))
+            with self.assertRaises(SystemExit):
+                build.build_firmware(self.stock, t, log=lambda *_: None)
 
     def test_replace_everywhere(self):
         with tempfile.TemporaryDirectory() as t:

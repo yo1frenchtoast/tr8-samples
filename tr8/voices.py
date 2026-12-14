@@ -15,8 +15,6 @@ import re
 VOICES = ('BD', 'SD', 'LT', 'MT', 'HT', 'RS', 'CH', 'OH', 'CC', 'RC', 'HC')
 CHIP1 = ('BD', 'SD', 'HC')
 STOCK_TOP = {'BD': 8, 'SD': 8, 'LT': 9, 'MT': 9, 'HT': 9, 'RS': 5, 'CH': 5, 'OH': 5, 'CC': 6, 'RC': 8, 'HC': 7}
-# most clips (new + replacing) per voice that fit in the memory layout
-MAX_CLIPS = {'BD': 3, 'SD': 2, 'HC': 4}
 MAX_PAD = 12                  # tested up to pad 12 on the unit
 PAD_RE = re.compile(r'^\s*(\d+)\s*[_\-. ]\s*(.*)\.wav$', re.I)
 
@@ -72,9 +70,6 @@ def scan_folder(folder, voice):
         run = [p for p, _ in vs.adds]
         if run != list(range(run[0], run[0] + len(run))):
             raise SystemExit('%s: new pads must be consecutive, found %s' % (voice, run))
-    cap = MAX_CLIPS.get(voice)
-    if cap and len(vs.clips) > cap:
-        raise SystemExit('%s: at most %d samples fit (new + replacing), found %d' % (voice, cap, len(vs.clips)))
     return vs
 
 

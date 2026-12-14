@@ -44,6 +44,18 @@ CH and OH read one wave base in one instruction (with separate counters), so the
 list; their selector writes the stock pointer only for the sample tone, so a hat on a synthesised tone never undoes the other
 hat's clip.
 
+### Memory layout of chip 1
+
+Everything added to chip 1 is one block: 4 KB of code, then for each voice that has samples its padded stock wave and its
+clips, without holes. SD also needs padded copies of two waves that share its length limit. `chip1.layout()` computes the
+addresses, and the block can start at any 4 KB boundary.
+
+On the stock image it starts at `0x60283000`. With `--on-top` it starts above the end of the image and above the RTOS pool
+start that the other tool set (`chip1.base_start()`). The pool then starts at `0x60340000`, as before.
+
+`chip1.check_base()` compares a SHA-256 of all stock code and data that the patch relies on, also where it changes nothing.
+Chip 2 must be the stock program. Another tool can also call `build.patch_images(app_a, app_b, cfg)` on decompressed images.
+
 ## Saved tone numbers: what the stock firmware does with them
 
 Read in the disassembly, not yet checked on a unit. A kit can hold any tone number from 1 to 16 (index 0 to 15): the
@@ -76,8 +88,6 @@ Also read in the code, not tried on a unit:
 * **Tones 13 to 16.** A kit can already store them, so `MAX_PAD` could go to 16 without a change of the parameter table.
 * **Three more BD models.** The BD tables and checks have 11 entries, but only 8 tones can be selected. Entries 9 to 11
   are valid pointers (`0x60087E70`, `0x6008A9CC`, `0x6008B014`). What they sound like is not known.
-* **Chip 1 space.** The nine 64 KB BD/SD slots are always reserved, even when they are empty. Allocating them on demand,
-  as chip 2 does, would leave room for more clips.
 
 ## Things that went wrong on the way (so you do not repeat them)
 
@@ -85,7 +95,7 @@ Also read in the code, not tried on a unit:
 * **Never write at run time into the fast-code copy (ITCM) of the program**: the unit froze. Pointers live in data words.
 * The saved settings can end up with tone numbers the stock firmware cannot start with; see the README.
 * The chip 1 image is kept at or below `0x340000` bytes here (images up to `0x32C000` bytes ran on the unit; bigger ones were
-  not tried on a healthy unit).
+  not tried on a healthy unit). Samples on top of all tr8-re mods can pass that tested size.
 
 ## Files
 

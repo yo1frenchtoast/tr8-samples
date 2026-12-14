@@ -23,8 +23,22 @@ def describe(cfg):
     return lines
 
 
-def build_firmware(stock, samples_dir, force=False, run_selftest=True, log=print):
-    container.check_stock(stock, force)
+def patch_images(app_a, app_b, cfg, log=print, run_selftest=True):
+    """The whole change on the two decompressed images, for other tools: cfg = voices.scan(folder).
+
+    app_a may already hold other patches; app_b must be the stock image."""
+    log('Chip 1 (BD, SD, HC):')
+    app_a = chip1.build(app_a, cfg, log, run_selftest)
+    log('Chip 2 (LT MT HT RS CH OH CC RC):')
+    return chip2.build(app_a, app_b, cfg, log, run_selftest)
+
+
+def build_firmware(stock, samples_dir, force=False, run_selftest=True, log=print, on_top=False):
+    """on_top: `stock` is a v1.61 file that another tool has already patched; its changes are kept."""
+    if on_top:
+        container.check_patched(stock)
+    else:
+        container.check_stock(stock, force)
     cfg = voices.scan(samples_dir)
     if not cfg:
         raise SystemExit('no usable WAV files in ' + samples_dir + ' (expected SAMPLES/BD/10_name.wav ...)')
@@ -42,10 +56,7 @@ def build_rescue(stock, force=False, run_selftest=True, log=print):
 
 def _patch(stock, cfg, run_selftest, log):
     app_a0, app_b0 = container.unpack_apps(stock)
-    log('Chip 1 (BD, SD, HC):')
-    app_a = chip1.build(app_a0, cfg, log, run_selftest)
-    log('Chip 2 (LT MT HT RS CH OH CC RC):')
-    app_a, app_b = chip2.build(app_a, app_b0, cfg, log, run_selftest)
+    app_a, app_b = patch_images(app_a0, app_b0, cfg, log, run_selftest)
     log('Rebuilding the update file:')
     out = container.rebuild(stock, app_a if app_a != app_a0 else None, app_b if app_b != app_b0 else None)
     if not container.verify(out):

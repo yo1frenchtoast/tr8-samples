@@ -2,13 +2,15 @@
 
 The three voices are served by one wave server (the function at 0x6012F774).  Its voices read the wave base
 from a literal pool word; here that word points at a one word "cell" that a small tone selector fills in, and the
-length limit is raised to the clip length.  Everything the unit needs sits in the image above the stock end:
+length limit is raised to the clip length.  Everything the unit needs sits in the image above the stock end, in one
+block that can start at any 4 KB boundary (layout()):
 
-    0x60283000  getter wrapper  (0x100)        0x60283100  BD callback wrapper   0x60283180  SD callback wrapper
-    0x60283200  BD selector     (0x100)        0x60283300  SD selector
-    0x60283400  nine 64 KB slots: BD stock copy, 3 BD clips, SD stock copy, 2 SD clips, SD wave B copy, voice-2 wave B copy
-    0x60313400  HC selector + callback wrapper 0x60314000  HC stock copy (32 KB)   0x6031C000  up to four 32 KB HC clips
-    0x60340000  new start of the RTOS memory pool
+    +0x0000  getter wrapper (0x100), then a callback wrapper (0x80) and a selector (0x200) for each of BD, SD, HC
+    +0x1000  for each voice that has samples: its padded stock wave, then its clips (BD and SD 64 KB each, HC 32 KB each);
+             SD also has padded copies of its wave B and of the voice-2 wave B, which share its length limit
+
+The block starts at 0x60283000 on the stock image, and above the other code and the RTOS pool start on an image that
+another tool has already extended.  The RTOS memory pool then starts at IMAGE_LIMIT.
 
 Tone selection: the unit asks for a voice's tone number in two ways (the parameter getter and the tone
 callback); both go through a wrapper that calls the voice's selector.  The selector maps the tone number:
@@ -16,16 +18,15 @@ a new pad or a replaced stock pad -> point the cell at the clip and play the voi
 point the cell at a zero padded copy of the stock wave (sounds exactly as before); a pad in the gap before the first
 new pad -> stock tone 1.  The tone count word (read by the front panel) is raised to the last new pad.
 """
+import hashlib
 import struct
 
 from . import audio, thumb
 
 B = 0x60000000
 STOCK_SIZE = 0x1309E0
-CODE_GET, CODE_CBBD, CODE_CBSD = 0x60283000, 0x60283100, 0x60283180
-CODE_SELBD, CODE_SELSD = 0x60283200, 0x60283300
-CODE_SELHC, CODE_CBHC = 0x60313400, 0x60313480
-DATA = 0x60283400
+LAYOUT_AT = 0x60283000                       # start of our block on the stock image
+OFF_CB, OFF_SEL, OFF_DATA = 0x100, 0x280, 0x1000     # callback wrappers (0x80 each), selectors (0x200 each), waves
 CS, NW = 0x10000, 0x8000                     # BD / SD slot size (bytes), clip length (words)
 HCS, HNW = 0x8000, 0x4000                    # HC slot size, clip length: 0x4000 words = 0.37 s
 GET_FN = 0x6000F844
@@ -33,20 +34,14 @@ SITES = (0x60022952, 0x60022968, 0x6002297C, 0x600227CE)   # kit load: BD, SD, H
 # The stock HC range checks let tone indices 7 and 8 through, but the HC tables have 7 entries followed by null words.
 # (address, old, new): `cmp r0,#9` in the kit load, `cmp r4,#9` in the live tone change.
 HC_CHECKS = ((0x60022984, '0928', '0728'), (0x60024460, '092c', '072c'))
-POOL_WORD, POOL_OLD, POOL_NEW = 0x600104A8, 0x60280988, 0x60340000
-IMAGE_LIMIT = 0x60340000                     # image must end below this
-
-SLOT_NAMES = ['BD_STOCK', 'BD0', 'BD1', 'BD2', 'SD_STOCK', 'SD0', 'SD1', 'SDB_PAD', 'V2B_PAD']
-SLOTS = {n: DATA + i * CS for i, n in enumerate(SLOT_NAMES)}
-DATA_END = DATA + len(SLOT_NAMES) * CS       # 0x60313400
-HC_STOCK, HC_CLIPS = 0x60314000, 0x6031C000
+POOL_WORD, POOL_OLD = 0x600104A8, 0x60280988
+IMAGE_LIMIT = 0x60340000                     # our block must end at or below this; larger images were not tried
 
 # BD: wave base cell = the stock wave's first word, tone callback table entry, tone count word
 BD = dict(name='BD', pid=0x8C, ptr=0x60091114, eng=3, cb_entry=0x6007F2FC, cb_real=0x60023A8D, count=0x600614D0, count_old=6,
-          wave_sites=(0x6012F794, 0x6012FA52), limit_site=0x6012F7A4, sel=CODE_SELBD, cb=CODE_CBBD, stock=SLOTS['BD_STOCK'],
-          clips=[SLOTS['BD0'], SLOTS['BD1'], SLOTS['BD2']], slot=CS)
+          wave_sites=(0x6012F794, 0x6012FA52), limit_site=0x6012F7A4, slot=CS)
 SD = dict(name='SD', pid=0x8D, ptr=0x60095194, eng=2, cb_entry=0x6007F308, cb_real=0x60024003, count=0x600614D4, count_old=5,
-          sel=CODE_SELSD, cb=CODE_CBSD, stock=SLOTS['SD_STOCK'], clips=[SLOTS['SD0'], SLOTS['SD1']], slot=CS)
+          slot=CS)
 SD_A_POOL, SD_B_POOL, V2B_POOL = 0x6012FACC, 0x6012FAD0, 0x6012FADC
 SD_A_WAVE, SD_B_WAVE, V2B_WAVE = 0x60095192, 0x600971AC, 0x600B72C6
 SD_LIM_SITE, SD_BLOCK, SD_BLOCK_END = 0x6012F7E2, 0x6012F7EC, 0x6012F80C
@@ -54,9 +49,52 @@ SD_LIM_SITE, SD_BLOCK, SD_BLOCK_END = 0x6012F7E2, 0x6012F7EC, 0x6012F80C
 HC_STRUCT = 0x600910E0
 HC_CELL = HC_STRUCT + 0x10
 HC = dict(name='HC', pid=0x92, ptr=HC_CELL, eng=3, cb_entry=0x6007F344, cb_real=0x6002443D, count=0x600614E8, count_old=6,
-          sel=CODE_SELHC, cb=CODE_CBHC, stock=HC_STOCK, clips=[HC_CLIPS + k * HCS for k in range(4)], slot=HCS)
+          slot=HCS)
 HC_BLOCK_LDR, HC_LIMIT_SITE, HC_WAVE = 0x6012F83C, 0x6012F84E, 0x600B5248
 TOP = {'BD': 8, 'SD': 8, 'HC': 7}            # stock pads (tone indices below this are stock)
+
+# The stock code and data that the patch relies on, also where it changes nothing: refuse a base image where another
+# tool changed any of it.  SHA-256 of the ranges, one after the other, in the stock image.
+RELIES_ON = ((0x6000F7DE, 0x6000F8A0), (0x600227A8, 0x60022B90), (0x6002276C, 0x600227A8), (0x60023A8C, 0x600247A0),
+             (0x600614D0, 0x600614FC), (0x6007F2FC, 0x6007F350), (0x6008FC6C, 0x6008FD74), (0x600910E0, 0x600B9300),
+             (0x6012F774, 0x6012FAE0))
+RELIES_ON_SHA256 = '37a294f4028c584f9f4855a1ea58eca3482edbfb8cd32993389c426f55c7b244'
+
+
+def layout(counts, at=LAYOUT_AT):
+    """Addresses of everything we add.  counts = {voice: number of clips}, only the voices that have samples."""
+    assert at % 0x1000 == 0 and at >= LAYOUT_AT, hex(at)
+    L, nxt = dict(get=at, voices=[], sdb=None, v2b=None), at + OFF_DATA
+    for k, v in enumerate((BD, SD, HC)):
+        if v['name'] not in counts:
+            continue
+        n, cs = counts[v['name']], v['slot']
+        L['voices'].append(dict(v, cb=at + OFF_CB + 0x80 * k, sel=at + OFF_SEL + 0x200 * k, stock=nxt,
+                                clips=[nxt + (j + 1) * cs for j in range(n)]))
+        nxt += (n + 1) * cs
+        if v['name'] == 'SD':
+            L['sdb'], L['v2b'], nxt = nxt, nxt + CS, nxt + 2 * CS
+    L['end'] = nxt
+    return L
+
+
+def base_start(app_a):
+    """Where our block goes on this image: above what other tools added and above the pool start they set."""
+    pool, = struct.unpack_from('<I', app_a, POOL_WORD - B)
+    if len(app_a) == STOCK_SIZE and pool == POOL_OLD:
+        return LAYOUT_AT
+    if len(app_a) < STOCK_SIZE or not POOL_OLD <= pool < IMAGE_LIMIT:
+        raise SystemExit('chip 1: unexpected image size or memory pool start (0x%08X)' % pool)
+    return max(LAYOUT_AT, (max(B + len(app_a), pool) + 0xFFF) & ~0xFFF)
+
+
+def check_base(app_a):
+    """Refuse an image where another tool changed code or data that this patch relies on."""
+    h = hashlib.sha256()
+    for a, b in RELIES_ON:
+        h.update(app_a[a - B:b - B])
+    if h.hexdigest() != RELIES_ON_SHA256:
+        raise SystemExit('chip 1: another patch changed code that the samples need; the two cannot be combined')
 
 
 def asm_sel(top, lo, n, ptr, stock, clips, eng, reps, cs):
@@ -174,7 +212,7 @@ def model(v, vs, idx):
     return 0, v['stock']
 
 
-def selftest(img, patched, codes):
+def selftest(L, patched, codes):
     """Run the generated routines on an emulated CPU (needs `unicorn`); skipped if it is not installed."""
     try:
         from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS
@@ -183,9 +221,10 @@ def selftest(img, patched, codes):
     except ImportError:
         print('  (self-test skipped: pip install unicorn)')
         return
+    CODE_GET = L['get']
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     mapped = set()
-    for a in [CODE_GET, CODE_GET + 0x1000, CODE_SELHC, GET_FN, 0x20000000] + [v['ptr'] for v in patched] + \
+    for a in [CODE_GET, GET_FN, 0x20000000] + [v['ptr'] for v in patched] + \
             [v['cb_real'] for v in patched]:
         pg = a & ~0xFFF
         if pg not in mapped:
@@ -254,20 +293,27 @@ def guard(app_a):
     return bytes(img)
 
 
-def build(app_a, cfg, log=print, run_selftest=True):
-    """cfg: {voice: VoiceSamples}.  Returns the patched app_a image (only guard() if BD, SD and HC have no samples)."""
+def build(app_a, cfg, log=print, run_selftest=True, at=None, limit=IMAGE_LIMIT):
+    """cfg: {voice: VoiceSamples}.  Returns the patched app_a image (only guard() if BD, SD and HC have no samples).
+
+    app_a may already hold the patches of another tool: our block goes above them (base_start(), or `at`)."""
+    check_base(app_a)
+    if at is None:
+        at = base_start(app_a)
     app_a = guard(app_a)
-    voices = [dict(v, vs=cfg[v['name']]) for v in (BD, SD, HC) if v['name'] in cfg]
+    L = layout({n: len(cfg[n].clips) for n in ('BD', 'SD', 'HC') if n in cfg}, at)
+    voices = [dict(v, vs=cfg[v['name']]) for v in L['voices']]
     if not voices:
         return app_a
-    assert len(app_a) == STOCK_SIZE, 'not the stock app_a image'
+    assert at >= base_start(app_a), 'the block would overwrite something'
+    if L['end'] > limit:
+        raise SystemExit('BD, SD and HC samples do not fit: %d KB needed, %d KB available. Use fewer samples on these '
+                         'voices (BD and SD take 64 KB each, HC 32 KB).' % ((L['end'] - at) // 1024, (limit - at) // 1024))
     names = [v['name'] for v in voices]
     use = lambda n: n in names
+    voice = {v['name']: v for v in voices}
     img = bytearray(app_a)
-    hc_end = (HC_CLIPS + len(HC['clips'][:max(1, len(cfg['HC'].clips))]) * HCS) if use('HC') else DATA_END
-    end = max(DATA_END, hc_end)
-    assert end <= IMAGE_LIMIT
-    img += b'\0' * (end - B - len(img))
+    img += b'\0' * (L['end'] - B - len(img))
     rd32 = lambda va: struct.unpack_from('<I', img, va - B)[0]
     wr32 = lambda va, x: struct.pack_into('<I', img, va - B, x)
     put = lambda va, b: img.__setitem__(slice(va - B, va - B + len(b)), b)
@@ -279,8 +325,9 @@ def build(app_a, cfg, log=print, run_selftest=True):
 
     # ---- BD ---------------------------------------------------------------------------
     if use('BD'):
-        put(SLOTS['BD_STOCK'], padded(BD['ptr'], 0x1036, NW))
-        wr32(BD['ptr'], SLOTS['BD_STOCK'])
+        stock = voice['BD']['stock']
+        put(stock, padded(BD['ptr'], 0x1036, NW))
+        wr32(BD['ptr'], stock)
         for s in BD['wave_sites']:
             assert bytes(img[s - B:s - B + 2]) == bytes.fromhex('3437'), hex(s)
             put(s, bytes.fromhex('7f6b'))                 # adds r7,#0x34 -> ldr r7,[r7,#0x34]: wave base = [cell]
@@ -289,13 +336,14 @@ def build(app_a, cfg, log=print, run_selftest=True):
     # ---- SD ---------------------------------------------------------------------------
     if use('SD'):
         assert rd32(SD_A_POOL) == SD_A_WAVE and rd32(SD_B_POOL) == SD_B_WAVE and rd32(V2B_POOL) == V2B_WAVE
-        put(SLOTS['SD_STOCK'], padded(SD_A_WAVE, 0x100C, NW))
-        put(SLOTS['SDB_PAD'], padded(SD_B_WAVE, 0x100C, NW))
-        put(SLOTS['V2B_PAD'], padded(V2B_WAVE, 0x100C, NW))
-        wr32(SD['ptr'], SLOTS['SD_STOCK'])
+        stock = voice['SD']['stock']
+        put(stock, padded(SD_A_WAVE, 0x100C, NW))
+        put(L['sdb'], padded(SD_B_WAVE, 0x100C, NW))
+        put(L['v2b'], padded(V2B_WAVE, 0x100C, NW))
+        wr32(SD['ptr'], stock)
         wr32(SD_A_POOL, SD['ptr'])
-        wr32(SD_B_POOL, SLOTS['SDB_PAD'])
-        wr32(V2B_POOL, SLOTS['V2B_PAD'])
+        wr32(SD_B_POOL, L['sdb'])
+        wr32(V2B_POOL, L['v2b'])
         assert bytes(img[SD_LIM_SITE - B:SD_LIM_SITE - B + 4]) == thumb.enc_movw(4, 0x100C)
         put(SD_LIM_SITE, thumb.enc_movw(4, NW - 1))
         blk = thumb.assemble(ASM_SDA)
@@ -305,24 +353,22 @@ def build(app_a, cfg, log=print, run_selftest=True):
     if use('HC'):
         assert bytes(img[HC_BLOCK_LDR - B:HC_BLOCK_LDR - B + 2]) == bytes.fromhex('a64f')
         assert rd32(0x6012FAD8) == HC_WAVE and not any(img[HC_CELL - B:HC_CELL - B + 4])
-        put(HC_STOCK, padded(HC_WAVE, 0x103E, HNW))
-        wr32(HC_CELL, HC_STOCK)
+        stock = voice['HC']['stock']
+        put(stock, padded(HC_WAVE, 0x103E, HNW))
+        wr32(HC_CELL, stock)
         put(HC_BLOCK_LDR, struct.pack('<H', 0x6800 | ((HC_CELL - HC_STRUCT) // 4 << 6) | 7))     # ldr r7,[r0,#0x10]
         assert bytes(img[HC_LIMIT_SITE - B:HC_LIMIT_SITE - B + 4]) == thumb.enc_movw(7, 0x103E)
         put(HC_LIMIT_SITE, thumb.enc_movw(7, HNW - 1))
 
     # ---- selectors, wrappers, tone counts ------------------------------------------------
-    codes = {CODE_GET: None}
+    codes = {}
     for v in voices:
         vs = v['vs']
-        v['clips'] = v['clips'][:len(vs.clips)]
         reps = list(zip(vs.rep_idx, v['clips'][vs.n:]))
-        cs = HCS if v['name'] == 'HC' else CS
         sel = thumb.assemble(asm_sel(TOP[v['name']], vs.first or 0, vs.n, v['ptr'], v['stock'], v['clips'][0] if v['clips'] else 0,
-                                     v['eng'], reps, cs))
+                                     v['eng'], reps, v['slot']))
         cbk = thumb.assemble(asm_cb(v['sel'], v['cb_real']))
-        assert len(sel) <= 0x100 if v['name'] != 'HC' else len(sel) <= 0x80, (v['name'], len(sel))
-        assert len(cbk) <= 0x80
+        assert len(sel) <= 0x200 and len(cbk) <= 0x80, (v['name'], len(sel), len(cbk))
         codes[v['sel']] = sel
         codes[v['cb']] = cbk
         if vs.n:
@@ -336,14 +382,13 @@ def build(app_a, cfg, log=print, run_selftest=True):
             log('  %s %s: %s' % (v['name'], kind, p.split('/')[-1]))
     get = thumb.assemble(asm_get(voices))
     assert len(get) <= 0x100
-    codes[CODE_GET] = get
+    codes[L['get']] = get
     for s in SITES:
         assert bytes(img[s - B:s - B + 4]) == thumb.enc_bl(s, GET_FN), hex(s)
-        put(s, thumb.enc_bl(s, CODE_GET))
+        put(s, thumb.enc_bl(s, L['get']))
     for va, c in codes.items():
         put(va, c)
-    assert rd32(POOL_WORD) == POOL_OLD
-    wr32(POOL_WORD, POOL_NEW)
+    wr32(POOL_WORD, limit)
     if run_selftest:
-        selftest(img, voices, codes)
+        selftest(L, voices, codes)
     return bytes(img)
