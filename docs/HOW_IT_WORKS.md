@@ -83,11 +83,17 @@ stock tones; flash the stock file; see if it starts; then flash the rescue build
 Also read in the code, not tried on a unit:
 
 * **More than 8 bits.** Both wave servers read a whole 16-bit word (`ldrh`), shift it left by 16 and write it out;
-  nothing masks the low byte. It is 0 in the stock BD and LT waves. Filling it may give more than 8 bits of resolution.
+  nothing masks the low byte. Nine of the ten stock waves leave it at 0. The CH/OH wave (chip 2, `0x6009270C`) uses it, but
+  has only 190 different values, like an 8-bit sound with a gain. So the format takes 16-bit words; whether the DSP uses
+  the low bits is not known. To try: one clip with a slow fade-out in 16 bits and the same one in 8 bits, on two tones.
   Such clips compress less well, so fewer fit in flash.
 * **Tones 13 to 16.** A kit can already store them, so `MAX_PAD` could go to 16 without a change of the parameter table.
 * **Three more BD models.** The BD tables and checks have 11 entries, but only 8 tones can be selected. Entries 9 to 11
   are valid pointers (`0x60087E70`, `0x6008A9CC`, `0x6008B014`). What they sound like is not known.
+
+* **No `clang`.** The routines use few instructions, so a small assembler in Python could replace it. That would make the tool
+  easier to install, above all on Windows, and it is what a version in the browser needs.
+* **Any order with other tools.** `--on-top` needs the other patch first, because tr8-re accepts only the stock file.
 
 ## Things that went wrong on the way (so you do not repeat them)
 
@@ -108,3 +114,6 @@ Also read in the code, not tried on a unit:
 | `tr8/audio.py` | WAV to device format |
 | `tr8/thumb.py` | assembling with clang, `BL` / `MOVW` encoders |
 | `tr8/userarea.py` | wipe / restore the saved-settings area |
+| `tests/wave_server.py` | runs the firmware's wave servers on an emulated CPU |
+| `tests/test_tr8re.py` | samples on top of the tr8-re mods |
+| `tools/`, `data/`, `SAMPLES_SYNTH/` | free test sounds and reference data, see [`data/README.md`](../data/README.md) |

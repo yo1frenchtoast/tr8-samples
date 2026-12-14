@@ -22,3 +22,18 @@ Not tried: other firmware versions, a TR-8 without the 7X7.
 
 Known hazards seen on the test unit: see "Safety" in the main README (saved settings that contain tone numbers the stock
 firmware cannot start with).
+
+## To check on a unit
+
+Everything marked [open] above. Make a USB backup first, and keep Roland's file ready. From the lowest risk to the highest:
+
+| # | Build | Do | Expect |
+|---|---|---|---|
+| 1 | `build TR8_UPD.BIN -s SAMPLES_SYNTH` | Flash, power off and on | The unit starts as usual |
+| 2 | same | Play every stock tone of every instrument | The stock sounds, unchanged |
+| 3 | same | Play tones 10 and 11 of every instrument | The sound of that number; CH and OH play the same list |
+| 4 | same | Play a gap tone, for example RS 6 | Stock tone 1 |
+| 5 | same | Save a kit with HC on tone 10, load another kit, then load it again | HC plays the sample of tone 10 again |
+| 6 | same | Put stock tones back in that kit and save it; power off and on | The unit starts as usual |
+| 7 | `--on-top` of a tr8-re build | Repeat 1 to 6, then use each mod | Samples and mods both work |
+| 8 | Roland's file, then `rescue` | Only if you accept the risk: the test in "Saved tone numbers" of [HOW_IT_WORKS.md](HOW_IT_WORKS.md) | The stock file fails and `rescue` starts, if the explanation is right |
