@@ -28,6 +28,9 @@ SAMPLES/
 The repository ships a ready test set with two sounds per instrument, numbered 10 and 11 ([`SAMPLES/`](SAMPLES/)).
 They come from the Roland R-8 and are not covered by the MIT license, see [`SAMPLES/NOTICE.md`](SAMPLES/NOTICE.md).
 
+A second test set, [`SAMPLES_SYNTH/`](SAMPLES_SYNTH/), holds free sounds made by a script, also on tones 10 and 11. Use it with
+`-s SAMPLES_SYNTH`. Addresses, reference sums and test results are in [`data/`](data/README.md).
+
 ## Requirements
 
 * Python 3.9+ with `numpy` (`pip install -r requirements.txt`)

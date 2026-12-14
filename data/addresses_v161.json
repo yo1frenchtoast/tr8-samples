@@ -1,0 +1,155 @@
+{
+ "firmware": "Roland TR-8 system program v1.61",
+ "load_address": "0x60000000",
+ "note": "Addresses in the decompressed images. last_tone_word is in the chip 1 image for every voice.",
+ "stock_image_bytes": {
+  "chip1": 1247712,
+  "chip2": 1074732
+ },
+ "wave_server": {
+  "chip1": "0x6012F774",
+  "chip2": "0x601058D2"
+ },
+ "wave_server_state": {
+  "chip1": "0x600910E0",
+  "chip2": "0x6006A50C"
+ },
+ "kit_load_tone_reads": {
+  "chip1": [
+   "0x60022952",
+   "0x60022968",
+   "0x6002297C"
+  ],
+  "chip2_hook": "0x60006E7A"
+ },
+ "memory_pool_start": {
+  "chip1": {
+   "word": "0x600104A8",
+   "stock": "0x60280988"
+  },
+  "chip2": {
+   "words": [
+    "0x6000443C",
+    "0x601017AC"
+   ],
+   "stock": "0x6010D760"
+  }
+ },
+ "our_block": {
+  "chip1_on_stock": "0x60283000",
+  "chip1_limit": "0x60340000",
+  "chip2": "0x60110000"
+ },
+ "voices": {
+  "BD": {
+   "chip": 1,
+   "sample_tone": 4,
+   "stock_tones": 8,
+   "kit_parameter": "0x0000008C",
+   "last_tone_word": "0x600614D0",
+   "tone_callback_entry": "0x6007F2FC",
+   "wave_pointer_cell": "0x60091114",
+   "clip_words": 32768
+  },
+  "SD": {
+   "chip": 1,
+   "sample_tone": 3,
+   "stock_tones": 8,
+   "kit_parameter": "0x0000008D",
+   "last_tone_word": "0x600614D4",
+   "tone_callback_entry": "0x6007F308",
+   "wave_pointer_cell": "0x60095194",
+   "clip_words": 32768
+  },
+  "LT": {
+   "chip": 2,
+   "sample_tone": 4,
+   "stock_tones": 9,
+   "last_tone_word": "0x600614D8",
+   "stock_wave": "0x600725F2",
+   "live_tone_check": "0x60007420",
+   "wave_pointer_cell": "0x6006A57C",
+   "clip_words": 16397
+  },
+  "MT": {
+   "chip": 2,
+   "sample_tone": 4,
+   "stock_tones": 9,
+   "last_tone_word": "0x600614DC",
+   "stock_wave": "0x6007A60C",
+   "live_tone_check": "0x60007892",
+   "wave_pointer_cell": "0x6006A580",
+   "clip_words": 16397
+  },
+  "HT": {
+   "chip": 2,
+   "sample_tone": 4,
+   "stock_tones": 9,
+   "last_tone_word": "0x600614E0",
+   "stock_wave": "0x60082626",
+   "live_tone_check": "0x60007D1E",
+   "wave_pointer_cell": "0x6006A584",
+   "clip_words": 16397
+  },
+  "RS": {
+   "chip": 2,
+   "sample_tone": 4,
+   "stock_tones": 5,
+   "last_tone_word": "0x600614E4",
+   "stock_wave": "0x6008A640",
+   "live_tone_check": "0x600081AE",
+   "wave_pointer_cell": "0x6006A514",
+   "clip_words": 4109
+  },
+  "CH": {
+   "chip": 2,
+   "sample_tone": 3,
+   "stock_tones": 5,
+   "last_tone_word": "0x600614EC",
+   "stock_wave": "0x6009270C",
+   "live_tone_check": "0x60008504",
+   "wave_pointer_cell": "0x6006A588",
+   "clip_words": 32768
+  },
+  "OH": {
+   "chip": 2,
+   "sample_tone": 3,
+   "stock_tones": 5,
+   "last_tone_word": "0x600614F0",
+   "stock_wave": "0x6009270C",
+   "live_tone_check": "0x60008918",
+   "wave_pointer_cell": "0x6006A588",
+   "clip_words": 32768
+  },
+  "CC": {
+   "chip": 2,
+   "sample_tone": 3,
+   "stock_tones": 6,
+   "last_tone_word": "0x600614F4",
+   "stock_wave": "0x6009678A",
+   "live_tone_check": "0x60008CD6",
+   "wave_pointer_cell": "0x6006A510",
+   "clip_words": 32768
+  },
+  "RC": {
+   "chip": 2,
+   "sample_tone": 3,
+   "stock_tones": 8,
+   "last_tone_word": "0x600614F8",
+   "stock_wave": "0x600A678A",
+   "live_tone_check": "0x6000901A",
+   "wave_pointer_cell": "0x6006A50C",
+   "clip_words": 32768
+  },
+  "HC": {
+   "chip": 1,
+   "sample_tone": 4,
+   "stock_tones": 7,
+   "kit_parameter": "0x00000092",
+   "last_tone_word": "0x600614E8",
+   "tone_callback_entry": "0x6007F344",
+   "wave_pointer_cell": "0x600910F0",
+   "clip_words": 16384
+  }
+ }
+}
