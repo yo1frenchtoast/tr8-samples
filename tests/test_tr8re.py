@@ -48,8 +48,9 @@ BUILDS = [
     (('poly-chain-cond-kitlink-kitlock', 'efx-fxcc', 'motion2'), True, [('emu_motion2.py',), ('emu_fxcc.py', '--efx')] +
      [(t, '--payload', P_V2) for t in ('emu_kitlock.py', 'emu_kitlink.py', 'emu_cond.py')]),
 ]
-# The samples move the memory pool start further up, so tr8-re's checks of its exact value cannot hold.
-POOL_CHECK = re.compile(r'pool start .*(moved|0x60)')
+# The samples move the memory pool start to IMAGE_LIMIT, so tr8-re's checks of its exact value cannot hold.  Only a
+# failed check of the pool that found exactly this value is accepted.
+POOL_CHECK = re.compile(r"RTOS pool (start|now) .*: .*(\b%d\b|0x%x\b).*\(want " % (chip1.IMAGE_LIMIT, chip1.IMAGE_LIMIT))
 
 
 def changed(a, b):
