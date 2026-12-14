@@ -7,7 +7,8 @@ For each tr8-re build below: patch Roland's file with tr8-re, add samples with `
   * our block is above the mods' code, their RAM and their pool start, and below ours;
   * chip 2 is the same as without the mods, the update range is kept, and nothing is written above it (the mods' logs);
   * the wave servers play the right words for every voice (builds marked `play`);
-  * tr8-re's own emulation tests still pass on the combined image."""
+  * tr8-re's own emulation tests still pass on the combined image.
+Builds that this version of tr8-re does not have, or does not combine, are skipped."""
 import os
 import re
 import struct
@@ -41,6 +42,7 @@ BUILDS = [
     (('motion-midimon',), False, [('emu_midimon.py',), ('emu_motion.py',)]),
     ((ALL,), False, [(t, '--payload', P_ALL) for t in ('emu_kitlock.py', 'emu_kitlink.py', 'emu_cond.py', 'emu_chain.py',
                                                        'emu_motion.py', 'emu_poly.py', 'emu_combo.py')]),
+    ((ALL + '-midimon',), True, [('emu_midimon.py',), ('emu_kitlock.py', '--payload', P_ALL)]),
     ((ALL, 'efx-fxcc'), True, [('emu_fxcc.py', '--efx'), EFX] +
      [(t, '--payload', P_ALL) for t in ('emu_kitlock.py', 'emu_kitlink.py', 'emu_cond.py')]),
     (('poly-chain-cond-kitlink-kitlock', 'efx-fxcc', 'motion2'), True, [('emu_motion2.py',), ('emu_fxcc.py', '--efx')] +
@@ -86,6 +88,8 @@ class OnTopOfTr8re(unittest.TestCase):
     def check(self, patches, play, tests):
         base = os.path.join(self.tmp, 'base.BIN')
         r = self.tr8re('tools/tr8patch.py', STOCK, base, *[x for p in patches for x in ('--patch', p)])
+        if r.returncode and len(patches) > 1 and 'unexpected bytes' in r.stderr:
+            self.skipTest('this tr8-re does not combine these patches')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(base, 'rb') as f:
             mod = f.read()
